@@ -75,12 +75,12 @@ export function createApp(dbPath?: string) {
     const cleanPassword = password ?? '';
     const cleanRole = (role ?? 'FinOps Engineer').trim() || 'FinOps Engineer';
 
-    if (!cleanName || !cleanEmail || !cleanEmail.includes('@')) {
-      res.status(400).json({ error: 'Valid name and email address are required.' });
+    if (!cleanName || !cleanEmail) {
+      res.status(400).json({ error: 'Name and email/username are required.' });
       return;
     }
-    if (cleanPassword.length < 6) {
-      res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    if (cleanPassword.length < 4) {
+      res.status(400).json({ error: 'Password must be at least 4 characters long.' });
       return;
     }
 

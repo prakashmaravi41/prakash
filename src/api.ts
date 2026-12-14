@@ -1,3 +1,4 @@
+import { localFallbackApi } from './localFallback';
 import type {
   AnomalyAlert,
   AuthUser,
@@ -12,17 +13,42 @@ import type {
 } from './types';
 
 let unauthorizedHandler: (() => void) | null = null;
+let staticFallbackMode = false;
 
 export function setUnauthorizedHandler(fn: (() => void) | null) {
   unauthorizedHandler = fn;
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-    ...init,
-  });
+async function requestWithFallback<T>(
+  url: string,
+  init: RequestInit | undefined,
+  fallback: () => T,
+): Promise<T> {
+  if (staticFallbackMode) {
+    return fallback();
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      ...init,
+    });
+  } catch {
+    staticFallbackMode = true;
+    return fallback();
+  }
+
+  // Static hosts (GitHub Pages, Netlify static, Live Server) return 404/405 for /api/* routes
+  if (res.status === 404 || res.status === 405) {
+    const body = await res.json().catch(() => null);
+    if (!body || typeof body.error !== 'string') {
+      staticFallbackMode = true;
+      return fallback();
+    }
+  }
+
   if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
       unauthorizedHandler?.();
@@ -30,61 +56,92 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error ?? `Request failed (${res.status})`);
   }
+
   return res.json() as Promise<T>;
 }
 
 export const api = {
   getMe() {
-    return request<{ user: AuthUser }>('/api/auth/me');
+    return requestWithFallback<{ user: AuthUser }>('/api/auth/me', undefined, () =>
+      localFallbackApi.getMe(),
+    );
   },
 
   login(payload: { email: string; password: string }) {
-    return request<{ user: AuthUser; token: string }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return requestWithFallback<{ user: AuthUser; token: string }>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      () => localFallbackApi.login(payload),
+    );
   },
 
   register(payload: { name: string; email: string; password: string; role?: string }) {
-    return request<{ user: AuthUser; token: string }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return requestWithFallback<{ user: AuthUser; token: string }>(
+      '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      () => localFallbackApi.register(payload),
+    );
   },
 
   logout() {
-    return request<{ loggedOut: boolean }>('/api/auth/logout', { method: 'POST' });
+    return requestWithFallback<{ loggedOut: boolean }>(
+      '/api/auth/logout',
+      { method: 'POST' },
+      () => localFallbackApi.logout(),
+    );
   },
+
   getDashboard(params: { provider: string; env: string; days: number }) {
     const qs = new URLSearchParams({
       provider: params.provider,
       env: params.env,
       days: String(params.days),
     });
-    return request<DashboardPayload>(`/api/dashboard?${qs.toString()}`);
+    return requestWithFallback<DashboardPayload>(`/api/dashboard?${qs.toString()}`, undefined, () =>
+      localFallbackApi.getDashboard(params),
+    );
   },
 
   getResources(params: { provider: string; env: string; state: string; q: string }) {
     const qs = new URLSearchParams(params);
-    return request<{ resources: CloudResource[] }>(`/api/resources?${qs.toString()}`);
+    return requestWithFallback<{ resources: CloudResource[] }>(
+      `/api/resources?${qs.toString()}`,
+      undefined,
+      () => localFallbackApi.getResources(params),
+    );
   },
 
   getRecommendations(params: { provider: string; status: string; type: string }) {
     const qs = new URLSearchParams(params);
-    return request<{ recommendations: Recommendation[] }>(`/api/recommendations?${qs.toString()}`);
+    return requestWithFallback<{ recommendations: Recommendation[] }>(
+      `/api/recommendations?${qs.toString()}`,
+      undefined,
+      () => localFallbackApi.getRecommendations(params),
+    );
   },
 
   updateRecommendationStatus(id: string, status: RecommendationStatus) {
-    return request<{ recommendation: Recommendation }>(`/api/recommendations/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
+    return requestWithFallback<{ recommendation: Recommendation }>(
+      `/api/recommendations/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      },
+      () => localFallbackApi.updateRecommendationStatus(id, status),
+    );
   },
 
   analyzeRecommendations() {
-    return request<{ analyzedResources: number; recommendationsCount: number }>(
+    return requestWithFallback<{ analyzedResources: number; recommendationsCount: number }>(
       '/api/recommendations/analyze',
       { method: 'POST' },
+      () => localFallbackApi.analyzeRecommendations(),
     );
   },
 
@@ -94,26 +151,40 @@ export const api = {
     paymentOption: 'no_upfront' | 'partial_upfront' | 'all_upfront';
     coveragePct: number;
   }) {
-    return request<{ simulation: CommitmentSimulationResult }>('/api/simulator/commitments', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    return requestWithFallback<{ simulation: CommitmentSimulationResult }>(
+      '/api/simulator/commitments',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      () => localFallbackApi.simulateCommitments(input),
+    );
   },
 
   getAnomalies(params: { provider: string; status: string }) {
     const qs = new URLSearchParams(params);
-    return request<{ anomalies: AnomalyAlert[] }>(`/api/anomalies?${qs.toString()}`);
+    return requestWithFallback<{ anomalies: AnomalyAlert[] }>(
+      `/api/anomalies?${qs.toString()}`,
+      undefined,
+      () => localFallbackApi.getAnomalies(params),
+    );
   },
 
   updateAnomalyStatus(id: string, status: AnomalyAlert['status']) {
-    return request<{ anomaly: AnomalyAlert }>(`/api/anomalies/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
+    return requestWithFallback<{ anomaly: AnomalyAlert }>(
+      `/api/anomalies/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      },
+      () => localFallbackApi.updateAnomalyStatus(id, status),
+    );
   },
 
   getBudgets() {
-    return request<{ budgets: EnrichedBudget[] }>('/api/budgets');
+    return requestWithFallback<{ budgets: EnrichedBudget[] }>('/api/budgets', undefined, () =>
+      localFallbackApi.getBudgets(),
+    );
   },
 
   createBudget(payload: {
@@ -124,29 +195,71 @@ export const api = {
     warningThresholdPct: number;
     alertEmail: string;
   }) {
-    return request<{ budget: EnrichedBudget }>('/api/budgets', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return requestWithFallback<{ budget: EnrichedBudget }>(
+      '/api/budgets',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      () => localFallbackApi.createBudget(payload),
+    );
   },
 
   deleteBudget(id: string) {
-    return request<{ deleted: boolean }>(`/api/budgets/${id}`, { method: 'DELETE' });
+    return requestWithFallback<{ deleted: boolean }>(
+      `/api/budgets/${id}`,
+      { method: 'DELETE' },
+      () => localFallbackApi.deleteBudget(id),
+    );
   },
 
   getAccounts() {
-    return request<{ accounts: CloudAccount[] }>('/api/accounts');
+    return requestWithFallback<{ accounts: CloudAccount[] }>('/api/accounts', undefined, () =>
+      localFallbackApi.getAccounts(),
+    );
   },
 
   syncAccount(id: string) {
-    return request<{ account: CloudAccount }>(`/api/accounts/${id}/sync`, { method: 'POST' });
+    return requestWithFallback<{ account: CloudAccount }>(
+      `/api/accounts/${id}/sync`,
+      { method: 'POST' },
+      () => localFallbackApi.syncAccount(id),
+    );
   },
 
   ingestCsv(csvText: string) {
-    return request<{ insertedRows: number; totalAnomaliesDetected: number }>('/api/ingest/csv', {
-      method: 'POST',
-      body: JSON.stringify({ csvText }),
-    });
+    return requestWithFallback<{ insertedRows: number; totalAnomaliesDetected: number }>(
+      '/api/ingest/csv',
+      {
+        method: 'POST',
+        body: JSON.stringify({ csvText }),
+      },
+      () => localFallbackApi.ingestCsv(csvText),
+    );
+  },
+
+  async exportReportCsv(): Promise<void> {
+    let csvText: string;
+    if (staticFallbackMode) {
+      csvText = localFallbackApi.exportCsvReport();
+    } else {
+      try {
+        const res = await fetch('/api/export/report?format=csv', { credentials: 'include' });
+        if (!res.ok) throw new Error('fallback');
+        csvText = await res.text();
+      } catch {
+        csvText = localFallbackApi.exportCsvReport();
+      }
+    }
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'cloudpulse-finops-report.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   },
 };
 

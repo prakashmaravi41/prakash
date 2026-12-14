@@ -138,16 +138,16 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {mode === 'login' ? 'Name or Email' : 'Email Address'}
+                {mode === 'login' ? 'Name or Email' : 'Email or Username'}
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
-                  type={mode === 'login' ? 'text' : 'email'}
+                  type="text"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={mode === 'login' ? 'name,email' : 'Enter your email'}
+                  placeholder={mode === 'login' ? 'name,email' : 'Enter email or username'}
                   className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
@@ -162,10 +162,10 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={4}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 4 characters"
                   className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-10 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
                 <button

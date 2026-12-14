@@ -88,13 +88,14 @@ export function RecommendationsView({ providerFilter, onMutate, notify }: Recomm
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <a
-            href="/api/export/report?format=csv"
+          <button
+            type="button"
+            onClick={() => void api.exportReportCsv()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Download className="h-3.5 w-3.5" />
             Export CSV
-          </a>
+          </button>
           <button
             onClick={handleReanalyze}
             disabled={analyzing}
