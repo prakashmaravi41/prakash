@@ -98,8 +98,7 @@ export const api = {
   forgotPassword(identifier: string) {
     return requestWithFallback<{
       sent: boolean;
-      email: string;
-      resetCode: string;
+      maskedEmail: string;
       expiresInMinutes: number;
     }>(
       '/api/auth/forgot-password',

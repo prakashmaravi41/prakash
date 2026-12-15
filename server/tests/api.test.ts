@@ -11,7 +11,12 @@ test('hashPassword and verifyPassword validate scrypt hashes safely', () => {
 });
 
 test('REST API end-to-end authentication and FinOps endpoints', async () => {
-  const app = createApp(':memory:');
+  const sentEmails: Array<{ toEmail: string; code: string }> = [];
+  const app = createApp(':memory:', {
+    sendResetEmail: async (payload) => {
+      sentEmails.push({ toEmail: payload.toEmail, code: payload.code });
+    },
+  });
   const server = await new Promise<import('node:http').Server>((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -197,9 +202,17 @@ test('REST API end-to-end authentication and FinOps endpoints', async () => {
       body: JSON.stringify({ identifier: 'Kapil Baghel' }),
     });
     assert.equal(forgotRes.status, 200);
-    const forgotData = (await forgotRes.json()) as { sent: boolean; resetCode: string };
+    const forgotData = (await forgotRes.json()) as {
+      sent: boolean;
+      maskedEmail: string;
+      resetCode?: string;
+    };
     assert.equal(forgotData.sent, true);
-    assert.equal(forgotData.resetCode.length, 6);
+    assert.equal(forgotData.resetCode, undefined);
+    assert.ok(forgotData.maskedEmail.includes('***@'));
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].toEmail, 'kapil@cloudpulse.io');
+    assert.equal(sentEmails[0].code.length, 6);
 
     const badCodeRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
       method: 'POST',
@@ -213,7 +226,7 @@ test('REST API end-to-end authentication and FinOps endpoints', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'kapil@cloudpulse.io',
-        code: forgotData.resetCode,
+        code: sentEmails[0].code,
         newPassword: 'newpass99',
       }),
     });

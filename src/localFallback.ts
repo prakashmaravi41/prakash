@@ -218,29 +218,14 @@ export const localFallbackApi = {
     return { loggedOut: true };
   },
 
-  forgotPassword(identifier: string): {
+  forgotPassword(_identifier: string): {
     sent: boolean;
-    email: string;
-    resetCode: string;
+    maskedEmail: string;
     expiresInMinutes: number;
   } {
-    const state = loadState();
-    const idf = identifier.trim().toLowerCase();
-    if (!idf) throw new Error('Please enter your name or email address.');
-    const user = state.users.find(
-      (u) => u.email.toLowerCase() === idf || u.name.toLowerCase() === idf,
+    throw new Error(
+      'Sending reset codes to Gmail requires the Node.js backend with SMTP_USER and SMTP_PASS configured in .env.',
     );
-    if (!user) throw new Error('No account found with that name or email.');
-
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    state.passwordResets = (state.passwordResets ?? []).filter((r) => r.userId !== user.id);
-    state.passwordResets.push({
-      userId: user.id,
-      code,
-      expiresAt: Date.now() + 15 * 60 * 1000,
-    });
-    saveState(state);
-    return { sent: true, email: user.email, resetCode: code, expiresInMinutes: 15 };
   },
 
   resetPassword(payload: { identifier: string; code: string; newPassword: string }): {

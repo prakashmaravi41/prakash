@@ -36,8 +36,7 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
   // Forgot / Reset password state
   const [resetStep, setResetStep] = useState<'request' | 'verify'>('request');
   const [resetIdentifier, setResetIdentifier] = useState('');
-  const [resetTargetEmail, setResetTargetEmail] = useState('');
-  const [generatedCode, setGeneratedCode] = useState<string | null>(null);
+  const [resetMaskedEmail, setResetMaskedEmail] = useState('');
   const [resetCodeInput, setResetCodeInput] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -49,7 +48,7 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
     if (next === 'forgot') {
       setResetStep('request');
       setResetIdentifier(email);
-      setGeneratedCode(null);
+      setResetMaskedEmail('');
       setResetCodeInput('');
       setNewPassword('');
       setConfirmPassword('');
@@ -74,18 +73,17 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
     }
   };
 
-  const handleRequestReset = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestReset = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setError(null);
     setNotice(null);
     setSubmitting(true);
     try {
       const res = await api.forgotPassword(resetIdentifier);
-      setResetTargetEmail(res.email);
-      setGeneratedCode(res.resetCode);
+      setResetMaskedEmail(res.maskedEmail);
       setResetStep('verify');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send verification code');
+      setError(err instanceof Error ? err.message : 'Could not send verification email');
     } finally {
       setSubmitting(false);
     }
@@ -108,7 +106,7 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
       setMode('login');
       setEmail(res.email);
       setPassword('');
-      setGeneratedCode(null);
+      setResetMaskedEmail('');
       setResetCodeInput('');
       setNewPassword('');
       setConfirmPassword('');
@@ -224,31 +222,27 @@ export function LoginView({ onSuccess, darkMode, onToggleDark }: LoginViewProps)
                   disabled={submitting}
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
                 >
-                  {submitting ? 'Generating Code...' : 'Send Reset Code'}
+                  {submitting ? 'Sending to Gmail...' : 'Send Verification Code'}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleConfirmReset} className="space-y-4">
-                {generatedCode && (
-                  <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">
-                    <div className="font-semibold">
-                      Reset code for <span className="font-mono">{resetTargetEmail}</span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between">
-                      <span>
-                        Verification code:{' '}
-                        <strong className="font-mono text-sm tracking-wider">{generatedCode}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setResetCodeInput(generatedCode)}
-                        className="font-semibold text-indigo-700 underline hover:text-indigo-500 dark:text-indigo-300"
-                      >
-                        Auto-fill
-                      </button>
-                    </div>
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">
+                  <div className="font-semibold">
+                    Verification code sent to <span className="font-mono">{resetMaskedEmail}</span>
                   </div>
-                )}
+                  <div className="mt-1 flex items-center justify-between">
+                    <span>Check your Gmail inbox (expires in 15 minutes).</span>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleRequestReset()}
+                      className="font-semibold text-indigo-700 underline hover:text-indigo-500 disabled:opacity-50 dark:text-indigo-300"
+                    >
+                      Resend
+                    </button>
+                  </div>
+                </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">

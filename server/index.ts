@@ -24,6 +24,13 @@ import {
   normalizeServiceCategory,
   simulateCommitments,
 } from './finopsEngine.ts';
+import {
+  isGmailSmtpConfigured,
+  loadLocalEnvFile,
+  maskEmail,
+  sendGmailResetCode,
+  type ResetEmailSender,
+} from './mailer.ts';
 import type {
   AnomalyAlert,
   Budget,
@@ -35,7 +42,12 @@ import type {
   Recommendation,
 } from './types.ts';
 
-export function createApp(dbPath?: string) {
+export interface AppOptions {
+  sendResetEmail?: ResetEmailSender;
+}
+
+export function createApp(dbPath?: string, options?: AppOptions) {
+  loadLocalEnvFile();
   const db = getDb(dbPath);
   const app = express();
 
@@ -152,7 +164,7 @@ export function createApp(dbPath?: string) {
     res.json({ loggedOut: true });
   });
 
-  app.post('/api/auth/forgot-password', (req, res) => {
+  app.post('/api/auth/forgot-password', async (req, res) => {
     const { identifier } = req.body as { identifier?: string };
     const clean = (identifier ?? '').trim();
     if (!clean) {
@@ -171,21 +183,56 @@ export function createApp(dbPath?: string) {
       return;
     }
 
+    if (!user.email.includes('@')) {
+      res.status(400).json({
+        error: 'This account has no email address configured. Register with a Gmail address to use email reset.',
+      });
+      return;
+    }
+
+    const customSender = options?.sendResetEmail;
+    if (!customSender && !isGmailSmtpConfigured()) {
+      res.status(503).json({
+        error:
+          'Gmail email delivery is not configured yet. Add SMTP_USER and SMTP_PASS (Gmail App Password) to .env.',
+      });
+      return;
+    }
+
     // Invalidate any prior unused reset codes for this user
     db.prepare('UPDATE password_resets SET used = 1 WHERE userId = ? AND used = 0').run(user.id);
 
+    const resetId = `rst-${crypto.randomUUID().slice(0, 8)}`;
     const code = String(crypto.randomInt(100000, 999999));
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+    const expiresInMinutes = 15;
+    const expiresAt = new Date(now.getTime() + expiresInMinutes * 60 * 1000).toISOString();
+
     db.prepare(
       `INSERT INTO password_resets (id, userId, code, expiresAt, used, createdAt) VALUES (?, ?, ?, ?, 0, ?)`,
-    ).run(`rst-${crypto.randomUUID().slice(0, 8)}`, user.id, code, expiresAt, now.toISOString());
+    ).run(resetId, user.id, code, expiresAt, now.toISOString());
+
+    try {
+      const sender = customSender ?? sendGmailResetCode;
+      await sender({
+        toEmail: user.email,
+        userName: user.name,
+        code,
+        expiresInMinutes,
+      });
+    } catch (err) {
+      db.prepare('DELETE FROM password_resets WHERE id = ?').run(resetId);
+      console.error('Password reset email delivery failed:', err);
+      res.status(502).json({
+        error: 'Failed to send verification code to Gmail. Verify SMTP_USER and SMTP_PASS in .env.',
+      });
+      return;
+    }
 
     res.json({
       sent: true,
-      email: user.email,
-      resetCode: code,
-      expiresInMinutes: 15,
+      maskedEmail: maskEmail(user.email),
+      expiresInMinutes,
     });
   });
 
