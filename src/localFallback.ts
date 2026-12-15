@@ -21,6 +21,7 @@ interface StoredUser extends AuthUser {
 interface LocalState {
   users: StoredUser[];
   currentUserId: string | null;
+  passwordResets?: Array<{ userId: string; code: string; expiresAt: number }>;
   accounts: CloudAccount[];
   resources: CloudResource[];
   recommendations: Recommendation[];
@@ -215,6 +216,58 @@ export const localFallbackApi = {
     state.currentUserId = null;
     saveState(state);
     return { loggedOut: true };
+  },
+
+  forgotPassword(identifier: string): {
+    sent: boolean;
+    email: string;
+    resetCode: string;
+    expiresInMinutes: number;
+  } {
+    const state = loadState();
+    const idf = identifier.trim().toLowerCase();
+    if (!idf) throw new Error('Please enter your name or email address.');
+    const user = state.users.find(
+      (u) => u.email.toLowerCase() === idf || u.name.toLowerCase() === idf,
+    );
+    if (!user) throw new Error('No account found with that name or email.');
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    state.passwordResets = (state.passwordResets ?? []).filter((r) => r.userId !== user.id);
+    state.passwordResets.push({
+      userId: user.id,
+      code,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+    });
+    saveState(state);
+    return { sent: true, email: user.email, resetCode: code, expiresInMinutes: 15 };
+  },
+
+  resetPassword(payload: { identifier: string; code: string; newPassword: string }): {
+    reset: boolean;
+    email: string;
+  } {
+    const state = loadState();
+    const idf = payload.identifier.trim().toLowerCase();
+    if (payload.newPassword.length < 4) {
+      throw new Error('New password must be at least 4 characters long.');
+    }
+    const user = state.users.find(
+      (u) => u.email.toLowerCase() === idf || u.name.toLowerCase() === idf,
+    );
+    if (!user) throw new Error('Account not found.');
+
+    const resetEntry = (state.passwordResets ?? []).find(
+      (r) => r.userId === user.id && r.code === payload.code.trim() && r.expiresAt > Date.now(),
+    );
+    if (!resetEntry) {
+      throw new Error('Invalid or expired verification code.');
+    }
+
+    user.password = payload.newPassword;
+    state.passwordResets = (state.passwordResets ?? []).filter((r) => r.userId !== user.id);
+    saveState(state);
+    return { reset: true, email: user.email };
   },
 
   getDashboard(params: { provider: string; env: string; days: number }): DashboardPayload {

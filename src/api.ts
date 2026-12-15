@@ -40,21 +40,19 @@ async function requestWithFallback<T>(
     return fallback();
   }
 
-  // Static hosts (GitHub Pages, Netlify static, Live Server) return 404/405 for /api/* routes
-  if (res.status === 404 || res.status === 405) {
-    const body = await res.json().catch(() => null);
-    if (!body || typeof body.error !== 'string') {
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+
+    // Static hosts (GitHub Pages, Netlify static, Vercel static) return non-JSON 404/405 for /api/* routes
+    if ((res.status === 404 || res.status === 405) && (!body || typeof body.error !== 'string')) {
       staticFallbackMode = true;
       return fallback();
     }
-  }
 
-  if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
       unauthorizedHandler?.();
     }
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Request failed (${res.status})`);
+    throw new Error(body?.error ?? `Request failed (${res.status})`);
   }
 
   return res.json() as Promise<T>;
@@ -94,6 +92,33 @@ export const api = {
       '/api/auth/logout',
       { method: 'POST' },
       () => localFallbackApi.logout(),
+    );
+  },
+
+  forgotPassword(identifier: string) {
+    return requestWithFallback<{
+      sent: boolean;
+      email: string;
+      resetCode: string;
+      expiresInMinutes: number;
+    }>(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ identifier }),
+      },
+      () => localFallbackApi.forgotPassword(identifier),
+    );
+  },
+
+  resetPassword(payload: { identifier: string; code: string; newPassword: string }) {
+    return requestWithFallback<{ reset: boolean; email: string }>(
+      '/api/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      () => localFallbackApi.resetPassword(payload),
     );
   },
 

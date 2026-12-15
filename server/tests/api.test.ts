@@ -183,7 +183,57 @@ test('REST API end-to-end authentication and FinOps endpoints', async () => {
     const afterLogoutMe = await fetch(`${baseUrl}/api/auth/me`, { headers: authHeaders });
     assert.equal(afterLogoutMe.status, 401);
 
-    // 13. Static SPA fallback from dist/
+    // 13. Forgot & Reset Password flow
+    const unknownResetRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'nobody@cloudpulse.io' }),
+    });
+    assert.equal(unknownResetRes.status, 404);
+
+    const forgotRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'Kapil Baghel' }),
+    });
+    assert.equal(forgotRes.status, 200);
+    const forgotData = (await forgotRes.json()) as { sent: boolean; resetCode: string };
+    assert.equal(forgotData.sent, true);
+    assert.equal(forgotData.resetCode.length, 6);
+
+    const badCodeRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'kapil@cloudpulse.io', code: '000000', newPassword: 'newpass99' }),
+    });
+    assert.equal(badCodeRes.status, 400);
+
+    const resetRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: 'kapil@cloudpulse.io',
+        code: forgotData.resetCode,
+        newPassword: 'newpass99',
+      }),
+    });
+    assert.equal(resetRes.status, 200);
+
+    const oldPassLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'kapil@cloudpulse.io', password: 'password123' }),
+    });
+    assert.equal(oldPassLogin.status, 401);
+
+    const newPassLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'kapil@cloudpulse.io', password: 'newpass99' }),
+    });
+    assert.equal(newPassLogin.status, 200);
+
+    // 14. Static SPA fallback from dist/
     const htmlRes = await fetch(`${baseUrl}/`);
     assert.equal(htmlRes.status, 200);
     const htmlText = await htmlRes.text();

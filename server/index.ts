@@ -152,6 +152,97 @@ export function createApp(dbPath?: string) {
     res.json({ loggedOut: true });
   });
 
+  app.post('/api/auth/forgot-password', (req, res) => {
+    const { identifier } = req.body as { identifier?: string };
+    const clean = (identifier ?? '').trim();
+    if (!clean) {
+      res.status(400).json({ error: 'Please enter your name or email address.' });
+      return;
+    }
+
+    const user = db
+      .prepare(
+        `SELECT id, name, email FROM users WHERE lower(email) = lower(?) OR lower(name) = lower(?)`,
+      )
+      .get(clean, clean) as { id: string; name: string; email: string } | undefined;
+
+    if (!user) {
+      res.status(404).json({ error: 'No account found with that name or email.' });
+      return;
+    }
+
+    // Invalidate any prior unused reset codes for this user
+    db.prepare('UPDATE password_resets SET used = 1 WHERE userId = ? AND used = 0').run(user.id);
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+    db.prepare(
+      `INSERT INTO password_resets (id, userId, code, expiresAt, used, createdAt) VALUES (?, ?, ?, ?, 0, ?)`,
+    ).run(`rst-${crypto.randomUUID().slice(0, 8)}`, user.id, code, expiresAt, now.toISOString());
+
+    res.json({
+      sent: true,
+      email: user.email,
+      resetCode: code,
+      expiresInMinutes: 15,
+    });
+  });
+
+  app.post('/api/auth/reset-password', (req, res) => {
+    const { identifier, code, newPassword } = req.body as {
+      identifier?: string;
+      code?: string;
+      newPassword?: string;
+    };
+
+    const cleanId = (identifier ?? '').trim();
+    const cleanCode = (code ?? '').trim();
+    const cleanPassword = newPassword ?? '';
+
+    if (!cleanId || !cleanCode) {
+      res.status(400).json({ error: 'Account identifier and reset code are required.' });
+      return;
+    }
+    if (cleanPassword.length < 4) {
+      res.status(400).json({ error: 'New password must be at least 4 characters long.' });
+      return;
+    }
+
+    const user = db
+      .prepare(
+        `SELECT id, email FROM users WHERE lower(email) = lower(?) OR lower(name) = lower(?)`,
+      )
+      .get(cleanId, cleanId) as { id: string; email: string } | undefined;
+
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    const resetRow = db
+      .prepare(
+        `SELECT id, expiresAt, used FROM password_resets
+         WHERE userId = ? AND code = ? AND used = 0
+         ORDER BY createdAt DESC LIMIT 1`,
+      )
+      .get(user.id, cleanCode) as { id: string; expiresAt: string; used: number } | undefined;
+
+    if (!resetRow || new Date(resetRow.expiresAt).getTime() <= Date.now()) {
+      res.status(400).json({ error: 'Invalid or expired verification code.' });
+      return;
+    }
+
+    db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(
+      hashPassword(cleanPassword),
+      user.id,
+    );
+    db.prepare('UPDATE password_resets SET used = 1 WHERE id = ?').run(resetRow.id);
+    db.prepare('DELETE FROM sessions WHERE userId = ?').run(user.id);
+
+    res.json({ reset: true, email: user.email });
+  });
+
   // Protect all FinOps API endpoints below
   app.use('/api', createRequireAuth(db));
 
