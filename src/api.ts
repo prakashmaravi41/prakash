@@ -95,32 +95,6 @@ export const api = {
     );
   },
 
-  forgotPassword(identifier: string) {
-    return requestWithFallback<{
-      sent: boolean;
-      maskedEmail: string;
-      expiresInMinutes: number;
-    }>(
-      '/api/auth/forgot-password',
-      {
-        method: 'POST',
-        body: JSON.stringify({ identifier }),
-      },
-      () => localFallbackApi.forgotPassword(identifier),
-    );
-  },
-
-  resetPassword(payload: { identifier: string; code: string; newPassword: string }) {
-    return requestWithFallback<{ reset: boolean; email: string }>(
-      '/api/auth/reset-password',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-      () => localFallbackApi.resetPassword(payload),
-    );
-  },
-
   getDashboard(params: { provider: string; env: string; days: number }) {
     const qs = new URLSearchParams({
       provider: params.provider,

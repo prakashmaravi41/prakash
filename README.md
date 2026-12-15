@@ -84,4 +84,4 @@ Deployment configurations are included in the repository:
   docker build -t cloudpulse-finops .
   docker run -p 4000:4000 -v finops_data:/app/data cloudpulse-finops
   ```
-- **Environment Variables**: `PORT` (default `4000`), `DB_PATH` (default `./data/finops.db`), `SMTP_USER` (Gmail address), `SMTP_PASS` (16-character Gmail App Password for Forgot Password emails), `SMTP_FROM` (optional sender display name). See `.env.example`.
+- **Environment Variables**: `PORT` (default `4000`), `DB_PATH` (default `./data/finops.db`).

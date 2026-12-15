@@ -157,15 +157,6 @@ function initSchema(db: DatabaseSync): void {
       expiresAt TEXT NOT NULL,
       createdAt TEXT NOT NULL
     );
-
-    CREATE TABLE IF NOT EXISTS password_resets (
-      id TEXT PRIMARY KEY,
-      userId TEXT NOT NULL,
-      code TEXT NOT NULL,
-      expiresAt TEXT NOT NULL,
-      used INTEGER NOT NULL DEFAULT 0,
-      createdAt TEXT NOT NULL
-    );
   `);
 }
 

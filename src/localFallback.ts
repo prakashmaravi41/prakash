@@ -21,7 +21,6 @@ interface StoredUser extends AuthUser {
 interface LocalState {
   users: StoredUser[];
   currentUserId: string | null;
-  passwordResets?: Array<{ userId: string; code: string; expiresAt: number }>;
   accounts: CloudAccount[];
   resources: CloudResource[];
   recommendations: Recommendation[];
@@ -216,43 +215,6 @@ export const localFallbackApi = {
     state.currentUserId = null;
     saveState(state);
     return { loggedOut: true };
-  },
-
-  forgotPassword(_identifier: string): {
-    sent: boolean;
-    maskedEmail: string;
-    expiresInMinutes: number;
-  } {
-    throw new Error(
-      'Sending reset codes to Gmail requires the Node.js backend with SMTP_USER and SMTP_PASS configured in .env.',
-    );
-  },
-
-  resetPassword(payload: { identifier: string; code: string; newPassword: string }): {
-    reset: boolean;
-    email: string;
-  } {
-    const state = loadState();
-    const idf = payload.identifier.trim().toLowerCase();
-    if (payload.newPassword.length < 4) {
-      throw new Error('New password must be at least 4 characters long.');
-    }
-    const user = state.users.find(
-      (u) => u.email.toLowerCase() === idf || u.name.toLowerCase() === idf,
-    );
-    if (!user) throw new Error('Account not found.');
-
-    const resetEntry = (state.passwordResets ?? []).find(
-      (r) => r.userId === user.id && r.code === payload.code.trim() && r.expiresAt > Date.now(),
-    );
-    if (!resetEntry) {
-      throw new Error('Invalid or expired verification code.');
-    }
-
-    user.password = payload.newPassword;
-    state.passwordResets = (state.passwordResets ?? []).filter((r) => r.userId !== user.id);
-    saveState(state);
-    return { reset: true, email: user.email };
   },
 
   getDashboard(params: { provider: string; env: string; days: number }): DashboardPayload {
