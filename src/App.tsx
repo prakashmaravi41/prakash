@@ -127,9 +127,13 @@ export function App() {
   }
 
   const handleQuickApply = async (id: string) => {
-    await api.updateRecommendationStatus(id, 'applied');
-    notify('Optimization applied! Realized savings updated.');
-    await loadDashboard();
+    try {
+      await api.updateRecommendationStatus(id, 'applied');
+      notify('Optimization applied! Realized savings updated.');
+      await loadDashboard();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to apply optimization');
+    }
   };
 
   return (

@@ -36,6 +36,8 @@ export function ConnectorsView({ onMutate, notify }: ConnectorsViewProps) {
       notify('Cloud account billing & telemetry synced.');
       await load();
       onMutate();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to sync account');
     } finally {
       setSyncingId(null);
     }

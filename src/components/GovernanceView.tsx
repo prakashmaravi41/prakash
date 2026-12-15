@@ -36,33 +36,45 @@ export function GovernanceView({ providerFilter, onMutate, notify }: GovernanceV
   }, [providerFilter]);
 
   const handleAnomalyAction = async (id: string, status: AnomalyAlert['status']) => {
-    await api.updateAnomalyStatus(id, status);
-    notify(`Anomaly marked as ${status}.`);
-    await load();
-    onMutate();
+    try {
+      await api.updateAnomalyStatus(id, status);
+      notify(`Anomaly marked as ${status}.`);
+      await load();
+      onMutate();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update anomaly');
+    }
   };
 
   const handleCreateBudget = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    await api.createBudget({
-      name,
-      provider,
-      team,
-      monthlyLimitUsd: Number(monthlyLimitUsd),
-      warningThresholdPct: Number(warningThresholdPct),
-      alertEmail,
-    });
-    notify('Budget guardrail created.');
-    setName('');
-    setShowForm(false);
-    await load();
+    try {
+      await api.createBudget({
+        name,
+        provider,
+        team,
+        monthlyLimitUsd: Number(monthlyLimitUsd),
+        warningThresholdPct: Number(warningThresholdPct),
+        alertEmail,
+      });
+      notify('Budget guardrail created.');
+      setName('');
+      setShowForm(false);
+      await load();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to create budget');
+    }
   };
 
   const handleDeleteBudget = async (id: string) => {
-    await api.deleteBudget(id);
-    notify('Budget removed.');
-    await load();
+    try {
+      await api.deleteBudget(id);
+      notify('Budget removed.');
+      await load();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to delete budget');
+    }
   };
 
   return (

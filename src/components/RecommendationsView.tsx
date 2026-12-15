@@ -44,16 +44,20 @@ export function RecommendationsView({ providerFilter, onMutate, notify }: Recomm
   }, [providerFilter, statusFilter, typeFilter]);
 
   const handleStatus = async (id: string, status: RecommendationStatus) => {
-    await api.updateRecommendationStatus(id, status);
-    notify(
-      status === 'applied'
-        ? 'Optimization applied and savings realized!'
-        : status === 'dismissed'
-          ? 'Recommendation dismissed.'
-          : 'Recommendation reopened.',
-    );
-    await load();
-    onMutate();
+    try {
+      await api.updateRecommendationStatus(id, status);
+      notify(
+        status === 'applied'
+          ? 'Optimization applied and savings realized!'
+          : status === 'dismissed'
+            ? 'Recommendation dismissed.'
+            : 'Recommendation reopened.',
+      );
+      await load();
+      onMutate();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update recommendation');
+    }
   };
 
   const handleReanalyze = async () => {
@@ -63,6 +67,8 @@ export function RecommendationsView({ providerFilter, onMutate, notify }: Recomm
       notify(`Analyzed ${res.analyzedResources} resources (${res.recommendationsCount} recommendations).`);
       await load();
       onMutate();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to run analyzer');
     } finally {
       setAnalyzing(false);
     }
